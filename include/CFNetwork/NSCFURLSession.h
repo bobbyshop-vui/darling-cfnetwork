@@ -2,14 +2,14 @@
 #import <Foundation/NSURLSession.h>
 #import <dispatch/dispatch.h>
 
-@class NSOperationQueue, NSString, __NSCFSessionBridge;
+@class NSHashTable, NSOperationQueue, NSString, __NSCFSessionBridge;
 
 __attribute__((visibility("hidden")))
 @interface __NSCFURLSessionConfiguration : NSObject
 @end
 
 __attribute__((visibility("hidden")))
-@interface __NSCFURLSession : NSObject {
+@interface __NSCFURLSession : NSURLSession {
     __NSCFURLSessionConfiguration *_nsCFConfig;
     BOOL _invalid;
     NSOperationQueue *_delegateQueue;
@@ -19,6 +19,7 @@ __attribute__((visibility("hidden")))
     __NSCFSessionBridge *_connectionSession;
     __NSCFURLSession *_extraRetain;
     NSOperationQueue *_realDelegateQueue;
+    NSHashTable *_tasks;
 }
 
 @property(retain) NSOperationQueue *realDelegateQueue; // @synthesize realDelegateQueue=_realDelegateQueue;
@@ -75,6 +76,8 @@ __attribute__((visibility("hidden")))
 - (BOOL)can_delegate_didReceiveChallenge;
 
 - (void)addDelegateBlock:(void (^)(void))block;
+- (void)_addTask:(NSURLSessionTask *)task;
+- (void)getAllTasksWithCompletionHandler:(void (^)(NSArray *tasks))completionHandler;
 
 - (NSURLSessionDownloadTask *)downloadTaskWithResumeData:(NSData *)resumeData;
 - (NSURLSessionDownloadTask *)downloadTaskWithResumeData:(NSData *)resumeData completionHandler:(void (^)(NSData *data, NSURLResponse *response, NSError *error))completionHandler;

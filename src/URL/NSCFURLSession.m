@@ -8,6 +8,8 @@
 #import "NSCFURLSession.h"
 
 #import <Foundation/NSData.h>
+#import <Foundation/NSArray.h>
+#import <Foundation/NSHashTable.h>
 #import <Foundation/NSOperation.h>
 
 @interface NSURLSessionTask (XcodeSessionPrivate)
@@ -20,12 +22,17 @@
 
 @implementation __NSCFURLSession
 
+@synthesize delegate = _delegate;
+@synthesize delegateQueue = _delegateQueue;
+@synthesize configuration = _nsCFConfig;
+@synthesize sessionDescription = _sessionDescription;
+
 + (NSURLSession *)sharedSession
 {
     static dispatch_once_t once = 0L;
     static NSURLSession *sharedSession = nil;
     dispatch_once(&once, ^{
-        sharedSession = (NSURLSession *)[[__NSCFURLSession alloc] initWithConfiguration:(NSURLSessionConfiguration *)[__NSCFURLSessionConfiguration defaultSessionConfiguration] delegate:nil delegateQueue:nil];
+        sharedSession = (NSURLSession *)[[__NSCFURLSession alloc] initWithConfiguration:(NSURLSessionConfiguration *)[NSURLSessionConfiguration defaultSessionConfiguration] delegate:nil delegateQueue:nil];
     });
     return sharedSession;
 }
@@ -299,6 +306,68 @@
     [self.delegateQueue addOperationWithBlock:block];
 }
 
+- (void)_addTask:(NSURLSessionTask *)task
+{
+    @synchronized (self)
+    {
+        if (_tasks == nil)
+        {
+            _tasks = [[NSHashTable weakObjectsHashTable] retain];
+        }
+        NSArray *existingTasks = [_tasks allObjects];
+        [_tasks removeAllObjects];
+        for (NSURLSessionTask *existingTask in existingTasks)
+        {
+            if ([existingTask state] != NSURLSessionTaskStateCompleted)
+            {
+                [_tasks addObject:existingTask];
+            }
+        }
+        [_tasks addObject:task];
+    }
+}
+
+- (void)dealloc
+{
+    [_tasks release];
+    [super dealloc];
+}
+
+- (void)getAllTasksWithCompletionHandler:(void (^)(NSArray *tasks))completionHandler
+{
+    NSOperationQueue *queue = self.delegateQueue;
+    if (queue == nil)
+    {
+        static NSOperationQueue *fallbackQueue = nil;
+        static dispatch_once_t once = 0L;
+        dispatch_once(&once, ^{
+            fallbackQueue = [[NSOperationQueue alloc] init];
+            [fallbackQueue setMaxConcurrentOperationCount:1];
+        });
+        queue = fallbackQueue;
+    }
+    [queue addOperationWithBlock:^{
+        NSMutableArray *tasks = [NSMutableArray array];
+        @synchronized (self)
+        {
+            for (NSURLSessionTask *task in [_tasks allObjects])
+            {
+                if ([task state] != NSURLSessionTaskStateCompleted)
+                {
+                    [tasks addObject:task];
+                }
+            }
+            [_tasks removeAllObjects];
+            for (NSURLSessionTask *task in tasks)
+            {
+                [_tasks addObject:task];
+            }
+        }
+        NSArray *snapshot = [NSArray arrayWithArray:tasks];
+        completionHandler(snapshot);
+    }];
+}
+
 - (NSURLSessionDownloadTask *)downloadTaskWithResumeData:(NSData *)resumeData
 {
     return [self downloadTaskWithResumeData:resumeData completionHandler:nil];
@@ -307,7 +376,7 @@
 - (NSURLSessionDownloadTask *)downloadTaskWithResumeData:(NSData *)resumeData completionHandler:(void (^)(NSData *data, NSURLResponse *response, NSError *error))completionHandler
 {
     NSURLSessionDownloadTask *task = [[NSURLSessionDownloadTask alloc] initWithResumeData:resumeData completionHandler:completionHandler];
-
+    [task _setSession:(NSURLSession *)self];
     return [task autorelease];
 }
 
@@ -329,7 +398,7 @@
 - (NSURLSessionDownloadTask *)downloadTaskWithRequest:(NSURLRequest *)request completionHandler:(void (^)(NSData *data, NSURLResponse *response, NSError *error))completionHandler
 {
     NSURLSessionDownloadTask *task = [[NSURLSessionDownloadTask alloc] initWithCompletionHandler:completionHandler];
-
+    [task _setSession:(NSURLSession *)self];
     return [task autorelease];
 }
 

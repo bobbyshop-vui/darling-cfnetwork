@@ -10,21 +10,32 @@
 #import <Foundation/NSURLResponse.h>
 #import <Foundation/NSOperation.h>
 #import <Foundation/NSError.h>
-#import <objc/runtime.h>
+#import "NSCFURLSession.h"
 
 const int64_t NSURLSessionTransferSizeUnknown = -1LL;
 NSString* const NSURLSessionDownloadTaskResumeData = @"NSURLSessionDownloadTaskResumeData";
 
+@interface NSURLSession (CFNetworkTaskRegistry)
+- (void)_addTask:(NSURLSessionTask *)task;
+@end
+
 @implementation NSURLSession
 
-+ (void)initialize
+@dynamic delegateQueue, delegate, configuration, sessionDescription;
+
++ (NSURLSession *)sharedSession
 {
-    static dispatch_once_t once = 0L;
-    dispatch_once(&once, ^{
-        Class cls = objc_lookUpClass("__NSCFURLSession");
-        assert(cls != Nil);
-        class_setSuperclass(self, cls);
-    });
+    return [__NSCFURLSession sharedSession];
+}
+
++ (NSURLSession *)sessionWithConfiguration:(NSURLSessionConfiguration *)configuration
+{
+    return [__NSCFURLSession sessionWithConfiguration:configuration];
+}
+
++ (NSURLSession *)sessionWithConfiguration:(NSURLSessionConfiguration *)configuration delegate:(id <NSURLSessionDelegate>)delegate delegateQueue:(NSOperationQueue *)queue
+{
+    return [__NSCFURLSession sessionWithConfiguration:configuration delegate:delegate delegateQueue:queue];
 }
 
 @end
@@ -85,6 +96,7 @@ NSString* const NSURLSessionDownloadTaskResumeData = @"NSURLSessionDownloadTaskR
 - (void)_setSession:(NSURLSession *)session
 {
     _xcSession = session;
+    [session _addTask:self];
 }
 
 - (NSOperationQueue *)_callbackQueue
