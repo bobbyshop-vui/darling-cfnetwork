@@ -1311,10 +1311,19 @@ Boolean CFURLConnectionSendSynchronousRequest(CFURLRequestRef request, CFDataRef
 
     if (data) {
         *data = buffer;
+    } else {
+        CFRelease(buffer);
     }
     Boolean success = CFURLConnectionGetResponse(connection, response, error);
+    if (timeout <= 0) {
+        if (success && error != NULL) {
+            *error = CFErrorCreate(kCFAllocatorDefault, ErrorDomain,
+                                   kCFURLErrorTimedOut, NULL);
+        }
+        success = false;
+    }
     CFRelease(connection);
-    return (0 < timeout) ? success : false;
+    return success;
 }
 
 void CFURLConnectionSendAsynchronousRequest(CFURLRequestRef request, void (^handler)(CFURLResponseRef, CFDataRef, CFErrorRef)) {
